@@ -57,8 +57,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "MediCore HMS — Modern Hospital Management" },
+      { title: "MediCore HMS" },
       { name: "description", content: "Enterprise hospital management for doctors, patients, and staff. Appointments, EMR, pharmacy, lab, billing." },
+      { property: "og:title", content: "MediCore HMS" },
+      { name: "twitter:title", content: "MediCore HMS" },
+      { property: "og:description", content: "Enterprise hospital management for doctors, patients, and staff. Appointments, EMR, pharmacy, lab, billing." },
+      { name: "twitter:description", content: "Enterprise hospital management for doctors, patients, and staff. Appointments, EMR, pharmacy, lab, billing." },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/5958b786-a679-487c-9cec-1d821cbb5327/id-preview-7942b385--71987183-f52d-420a-b63c-f3b48ea59fdc.lovable.app-1779807758134.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/5958b786-a679-487c-9cec-1d821cbb5327/id-preview-7942b385--71987183-f52d-420a-b63c-f3b48ea59fdc.lovable.app-1779807758134.png" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { property: "og:type", content: "website" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
