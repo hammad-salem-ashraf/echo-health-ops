@@ -56,7 +56,7 @@ function AppointmentsPage() {
 
   useEffect(() => { if (!me.loading) load(); }, [me.loading]);
 
-  const updateStatus = async (id: string, status: string) => {
+  const updateStatus = async (id: string, status: "scheduled" | "confirmed" | "in_progress" | "completed" | "cancelled" | "no_show") => {
     const { error } = await supabase.from("appointments").update({ status }).eq("id", id);
     if (error) return toast.error(error.message);
     toast.success(`Marked ${status}`);
