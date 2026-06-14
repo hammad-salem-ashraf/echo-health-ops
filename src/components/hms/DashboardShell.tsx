@@ -38,19 +38,23 @@ export function DashboardShell({ roleLabel, fullName, navItems, children }: Prop
           </div>
         </div>
         <nav className="flex-1 space-y-1 p-3">
-          {navItems.map(({ label, icon: Icon, active }) => (
-            <button
-              key={label}
-              className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm transition ${
-                active
-                  ? "bg-sidebar-accent text-white"
-                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white"
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
+          {navItems.map(({ label, icon: Icon, to }) => {
+            const active = to ? pathname === to || (to !== "/dashboard" && pathname.startsWith(to)) : false;
+            const className = `flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm transition ${
+              active
+                ? "bg-sidebar-accent text-white"
+                : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white"
+            }`;
+            return to ? (
+              <Link key={label} to={to} className={className}>
+                <Icon className="h-4 w-4" /> {label}
+              </Link>
+            ) : (
+              <button key={label} className={className}>
+                <Icon className="h-4 w-4" /> {label}
+              </button>
+            );
+          })}
         </nav>
         <div className="border-t border-sidebar-border p-3">
           <button
