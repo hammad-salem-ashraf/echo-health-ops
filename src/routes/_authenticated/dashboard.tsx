@@ -2,27 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { DashboardShell, StatCard, SectionCard } from "@/components/hms/DashboardShell";
+import { navFor, pickPrimaryRole, ROLE_LABEL, type RoleKey } from "@/components/hms/nav-config";
 import {
-  LayoutDashboard, Users, CalendarCheck, Pill, FlaskConical, Wallet,
-  Settings, FileText, Stethoscope, HeartPulse, Activity, Building2,
-  Microscope, ClipboardList,
+  CalendarCheck, Pill, FlaskConical, Wallet, FileText, Stethoscope,
+  HeartPulse, Activity, Users, Microscope,
 } from "lucide-react";
-
-type RoleKey =
-  | "super_admin" | "hospital_admin" | "doctor" | "patient" | "nurse"
-  | "pharmacist" | "lab_tech" | "receptionist" | "accountant";
-
-const ROLE_LABEL: Record<RoleKey, string> = {
-  super_admin: "Super Admin",
-  hospital_admin: "Hospital Admin",
-  doctor: "Doctor",
-  patient: "Patient",
-  nurse: "Nurse",
-  pharmacist: "Pharmacist",
-  lab_tech: "Lab Technician",
-  receptionist: "Receptionist",
-  accountant: "Accountant",
-};
+import { Link } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [{ title: "Dashboard — MediCore" }] }),
@@ -43,10 +28,7 @@ function DashboardPage() {
         supabase.from("user_roles").select("role").eq("user_id", user.id),
       ]);
       setFullName(profile?.full_name || user.email?.split("@")[0] || "User");
-      // Pick highest-privilege role first
-      const order: RoleKey[] = ["super_admin", "hospital_admin", "doctor", "nurse", "pharmacist", "lab_tech", "receptionist", "accountant", "patient"];
-      const userRoles = (roles?.map((r) => r.role as RoleKey)) ?? [];
-      setRole(order.find((r) => userRoles.includes(r)) ?? "patient");
+      setRole(pickPrimaryRole((roles?.map((r) => r.role as RoleKey)) ?? []));
       setLoading(false);
     })();
   }, []);
@@ -59,69 +41,87 @@ function DashboardPage() {
     );
   }
 
-  const props = { roleLabel: ROLE_LABEL[role], fullName };
-
+  const props = { roleLabel: ROLE_LABEL[role], fullName, navItems: navFor(role) };
   if (role === "patient") return <PatientDashboard {...props} />;
   if (role === "doctor") return <DoctorDashboard {...props} />;
   return <AdminDashboard {...props} />;
 }
 
+type ShellProps = { roleLabel: string; fullName: string; navItems: ReturnType<typeof navFor> };
+
 /* ---------- PATIENT ---------- */
-function PatientDashboard({ roleLabel, fullName }: { roleLabel: string; fullName: string }) {
+function PatientDashboard({ roleLabel, fullName, navItems }: ShellProps) {
+  const [counts, setCounts] = useState({ upcoming: 0, prescriptions: 0, records: 0 });
+  const [upcoming, setUpcoming] = useState<Array<{ id: string; when: string; doctor: string; reason: string }>>([]);
+
+  useEffect(() => {
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const nowIso = new Date().toISOString();
+      const [appts, presc, recs] = await Promise.all([
+        supabase.from("appointments").select("id, scheduled_at, doctor_id, reason").eq("patient_id", user.id).gte("scheduled_at", nowIso).order("scheduled_at").limit(5),
+        supabase.from("prescriptions").select("id", { count: "exact", head: true }).eq("patient_id", user.id).eq("status", "active"),
+        supabase.from("medical_records").select("id", { count: "exact", head: true }).eq("patient_id", user.id),
+      ]);
+      const doctorIds = [...new Set((appts.data ?? []).map((a) => a.doctor_id))];
+      const { data: docs } = doctorIds.length
+        ? await supabase.from("profiles").select("id, full_name").in("id", doctorIds)
+        : { data: [] as Array<{ id: string; full_name: string | null }> };
+      const docMap = new Map((docs ?? []).map((d) => [d.id, d.full_name ?? "Doctor"]));
+      setUpcoming((appts.data ?? []).map((a) => ({
+        id: a.id,
+        when: new Date(a.scheduled_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }),
+        doctor: `Dr. ${docMap.get(a.doctor_id) ?? ""}`,
+        reason: a.reason ?? "Consultation",
+      })));
+      setCounts({ upcoming: appts.data?.length ?? 0, prescriptions: presc.count ?? 0, records: recs.count ?? 0 });
+    })();
+  }, []);
+
   return (
-    <DashboardShell
-      roleLabel={roleLabel}
-      fullName={fullName}
-      navItems={[
-        { label: "Overview", icon: LayoutDashboard, active: true },
-        { label: "My Appointments", icon: CalendarCheck },
-        { label: "Prescriptions", icon: Pill },
-        { label: "Lab Results", icon: FlaskConical },
-        { label: "Medical Records", icon: FileText },
-        { label: "Billing", icon: Wallet },
-        { label: "Settings", icon: Settings },
-      ]}
-    >
+    <DashboardShell roleLabel={roleLabel} fullName={fullName} navItems={navItems}>
       <div className="mb-6">
         <h1 className="font-display text-3xl font-bold">Hello, {fullName.split(" ")[0]} 👋</h1>
         <p className="mt-1 text-muted-foreground">Here's a snapshot of your care.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Upcoming visits" value={2} icon={CalendarCheck} tone="primary" />
-        <StatCard label="Active prescriptions" value={3} icon={Pill} tone="accent" />
-        <StatCard label="Pending lab results" value={1} icon={FlaskConical} tone="warning" />
-        <StatCard label="Outstanding balance" value="$120" icon={Wallet} tone="destructive" />
+        <StatCard label="Upcoming visits" value={counts.upcoming} icon={CalendarCheck} tone="primary" />
+        <StatCard label="Active prescriptions" value={counts.prescriptions} icon={Pill} tone="accent" />
+        <StatCard label="Medical records" value={counts.records} icon={FileText} tone="success" />
+        <StatCard label="Outstanding balance" value="$0" icon={Wallet} tone="warning" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <SectionCard
             title="Upcoming appointments"
-            action={<button className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">Book new</button>}
+            action={<Link to="/appointments" className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">Book new</Link>}
           >
-            <ul className="divide-y divide-border">
-              {[
-                ["Tue, 28 May · 09:30", "Dr. Adeyemi Johnson", "Cardiology · Follow-up"],
-                ["Fri, 31 May · 14:00", "Dr. Sarah Lin", "General Practice"],
-              ].map(([when, who, what]) => (
-                <li key={who} className="flex items-center justify-between py-3">
-                  <div>
-                    <div className="text-sm font-medium">{who}</div>
-                    <div className="text-xs text-muted-foreground">{what}</div>
-                  </div>
-                  <div className="text-xs font-mono text-muted-foreground">{when}</div>
-                </li>
-              ))}
-            </ul>
+            {upcoming.length === 0 ? (
+              <div className="py-6 text-center text-sm text-muted-foreground">No upcoming appointments. <Link to="/appointments" className="text-accent underline">Book one →</Link></div>
+            ) : (
+              <ul className="divide-y divide-border">
+                {upcoming.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between py-3">
+                    <div>
+                      <div className="text-sm font-medium">{a.doctor}</div>
+                      <div className="text-xs text-muted-foreground">{a.reason}</div>
+                    </div>
+                    <div className="text-xs font-mono text-muted-foreground">{a.when}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </SectionCard>
         </div>
         <SectionCard title="Health snapshot">
           {[
-            ["Blood pressure", "118 / 76"],
-            ["Heart rate", "72 bpm"],
-            ["BMI", "23.1"],
-            ["Last visit", "12 May 2026"],
+            ["Blood pressure", "—"],
+            ["Heart rate", "—"],
+            ["BMI", "—"],
+            ["Last visit", "—"],
           ].map(([k, v]) => (
             <div key={k} className="flex items-center justify-between py-2 text-sm">
               <span className="text-muted-foreground">{k}</span>
@@ -135,198 +135,144 @@ function PatientDashboard({ roleLabel, fullName }: { roleLabel: string; fullName
 }
 
 /* ---------- DOCTOR ---------- */
-function DoctorDashboard({ roleLabel, fullName }: { roleLabel: string; fullName: string }) {
+function DoctorDashboard({ roleLabel, fullName, navItems }: ShellProps) {
+  const [today, setToday] = useState<Array<{ id: string; time: string; patient: string; reason: string; room: string }>>([]);
+  const [counts, setCounts] = useState({ today: 0, prescriptions: 0, patients: 0 });
+
+  useEffect(() => {
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const start = new Date(); start.setHours(0, 0, 0, 0);
+      const end = new Date(); end.setHours(23, 59, 59, 999);
+      const [appts, presc] = await Promise.all([
+        supabase.from("appointments").select("id, scheduled_at, patient_id, reason, room").eq("doctor_id", user.id)
+          .gte("scheduled_at", start.toISOString()).lte("scheduled_at", end.toISOString()).order("scheduled_at"),
+        supabase.from("prescriptions").select("id", { count: "exact", head: true }).eq("doctor_id", user.id)
+          .gte("issued_at", start.toISOString()),
+      ]);
+      const pids = [...new Set((appts.data ?? []).map((a) => a.patient_id))];
+      const { data: pats } = pids.length
+        ? await supabase.from("profiles").select("id, full_name").in("id", pids)
+        : { data: [] as Array<{ id: string; full_name: string | null }> };
+      const pmap = new Map((pats ?? []).map((p) => [p.id, p.full_name ?? "Patient"]));
+      setToday((appts.data ?? []).map((a) => ({
+        id: a.id,
+        time: new Date(a.scheduled_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        patient: pmap.get(a.patient_id) ?? "Patient",
+        reason: a.reason ?? "Consultation",
+        room: a.room ?? "—",
+      })));
+
+      const { data: distinctPatients } = await supabase.from("appointments").select("patient_id").eq("doctor_id", user.id);
+      setCounts({
+        today: appts.data?.length ?? 0,
+        prescriptions: presc.count ?? 0,
+        patients: new Set((distinctPatients ?? []).map((d) => d.patient_id)).size,
+      });
+    })();
+  }, []);
+
   return (
-    <DashboardShell
-      roleLabel={roleLabel}
-      fullName={fullName}
-      navItems={[
-        { label: "Overview", icon: LayoutDashboard, active: true },
-        { label: "My Patients", icon: Users },
-        { label: "Appointments", icon: CalendarCheck },
-        { label: "Prescriptions", icon: Pill },
-        { label: "Lab Requests", icon: FlaskConical },
-        { label: "Medical Records", icon: FileText },
-        { label: "Messages", icon: Stethoscope },
-        { label: "Settings", icon: Settings },
-      ]}
-    >
+    <DashboardShell roleLabel={roleLabel} fullName={fullName} navItems={navItems}>
       <div className="mb-6 flex items-end justify-between">
         <div>
-          <h1 className="font-display text-3xl font-bold">Good morning, Dr. {fullName.split(" ").slice(-1)[0]}</h1>
-          <p className="mt-1 text-muted-foreground">14 patients on today's roster.</p>
+          <h1 className="font-display text-3xl font-bold">Good day, Dr. {fullName.split(" ").slice(-1)[0]}</h1>
+          <p className="mt-1 text-muted-foreground">{counts.today} patient{counts.today === 1 ? "" : "s"} on today's roster.</p>
         </div>
-        <button className="hidden rounded-md bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground md:inline-flex">
-          Start consultation
-        </button>
+        <Link to="/appointments" className="hidden rounded-md bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground md:inline-flex">
+          View schedule
+        </Link>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Today's appointments" value={14} delta="+3 vs avg" icon={CalendarCheck} tone="primary" />
-        <StatCard label="Pending lab results" value={6} icon={Microscope} tone="accent" />
-        <StatCard label="Critical patients" value={2} icon={HeartPulse} tone="destructive" />
-        <StatCard label="Prescriptions today" value={9} icon={Pill} tone="success" />
+        <StatCard label="Today's appointments" value={counts.today} icon={CalendarCheck} tone="primary" />
+        <StatCard label="My patients" value={counts.patients} icon={Users} tone="accent" />
+        <StatCard label="Prescriptions today" value={counts.prescriptions} icon={Pill} tone="success" />
+        <StatCard label="Pending lab results" value={0} icon={Microscope} tone="warning" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <SectionCard title="Today's schedule">
-            <ul className="divide-y divide-border">
-              {[
-                ["09:30", "Ngozi Okafor", "Follow-up · Hypertension", "Room 204", "success"],
-                ["10:15", "James Mitchell", "Pre-op consult", "Room 207", "warning"],
-                ["11:00", "Aisha Bello", "Echocardiogram review", "Tele", "primary"],
-                ["13:30", "Carlos Ramirez", "New patient intake", "Room 204", "success"],
-                ["15:00", "Mei Tanaka", "Post-op check", "Room 211", "success"],
-              ].map(([t, n, r, room, tone]) => (
-                <li key={n} className="flex items-center justify-between gap-3 py-3">
-                  <div className="flex items-center gap-4">
-                    <div className="font-mono text-xs text-muted-foreground">{t}</div>
-                    <div>
-                      <div className="text-sm font-medium">{n}</div>
-                      <div className="text-xs text-muted-foreground">{r}</div>
+          <SectionCard title="Today's schedule" action={<Link to="/appointments" className="text-xs text-accent underline">All appointments</Link>}>
+            {today.length === 0 ? (
+              <div className="py-6 text-center text-sm text-muted-foreground">No appointments today.</div>
+            ) : (
+              <ul className="divide-y divide-border">
+                {today.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="flex items-center gap-4">
+                      <div className="font-mono text-xs text-muted-foreground">{a.time}</div>
+                      <div>
+                        <div className="text-sm font-medium">{a.patient}</div>
+                        <div className="text-xs text-muted-foreground">{a.reason}</div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="rounded-md bg-secondary px-2 py-0.5 text-xs">{room}</span>
-                    <span className={`h-2 w-2 rounded-full ${
-                      tone === "warning" ? "bg-warning" : tone === "primary" ? "bg-accent" : "bg-success"
-                    }`} />
-                  </div>
-                </li>
-              ))}
-            </ul>
+                    <span className="rounded-md bg-secondary px-2 py-0.5 text-xs">{a.room}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </SectionCard>
         </div>
-        <SectionCard title="Critical alerts">
-          {[
-            ["Aisha Bello", "BP 168/104 · escalate"],
-            ["Marcus Otieno", "Troponin elevated"],
-          ].map(([n, m]) => (
-            <div key={n} className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 last:mb-0">
-              <div className="text-sm font-semibold text-destructive">{n}</div>
-              <div className="text-xs text-muted-foreground">{m}</div>
-            </div>
-          ))}
+        <SectionCard title="Quick actions">
+          <div className="space-y-2">
+            <Link to="/medical-records" className="block rounded-md border border-border p-3 text-sm hover:bg-secondary">📝 New medical record</Link>
+            <Link to="/prescriptions" className="block rounded-md border border-border p-3 text-sm hover:bg-secondary">💊 Write prescription</Link>
+            <Link to="/patients" className="block rounded-md border border-border p-3 text-sm hover:bg-secondary">👥 View patient list</Link>
+          </div>
         </SectionCard>
       </div>
     </DashboardShell>
   );
 }
 
-/* ---------- ADMIN (covers hospital_admin, super_admin, and other staff) ---------- */
-function AdminDashboard({ roleLabel, fullName }: { roleLabel: string; fullName: string }) {
+/* ---------- ADMIN ---------- */
+function AdminDashboard({ roleLabel, fullName, navItems }: ShellProps) {
+  const [counts, setCounts] = useState({ doctors: 0, patients: 0, appointmentsToday: 0 });
+
+  useEffect(() => {
+    (async () => {
+      const start = new Date(); start.setHours(0, 0, 0, 0);
+      const end = new Date(); end.setHours(23, 59, 59, 999);
+      const [docs, pats, appts] = await Promise.all([
+        supabase.from("user_roles").select("user_id", { count: "exact", head: true }).eq("role", "doctor"),
+        supabase.from("user_roles").select("user_id", { count: "exact", head: true }).eq("role", "patient"),
+        supabase.from("appointments").select("id", { count: "exact", head: true })
+          .gte("scheduled_at", start.toISOString()).lte("scheduled_at", end.toISOString()),
+      ]);
+      setCounts({ doctors: docs.count ?? 0, patients: pats.count ?? 0, appointmentsToday: appts.count ?? 0 });
+    })();
+  }, []);
+
   return (
-    <DashboardShell
-      roleLabel={roleLabel}
-      fullName={fullName}
-      navItems={[
-        { label: "Overview", icon: LayoutDashboard, active: true },
-        { label: "Hospitals", icon: Building2 },
-        { label: "Staff", icon: Users },
-        { label: "Departments", icon: ClipboardList },
-        { label: "Appointments", icon: CalendarCheck },
-        { label: "Pharmacy", icon: Pill },
-        { label: "Laboratory", icon: FlaskConical },
-        { label: "Billing", icon: Wallet },
-        { label: "Reports", icon: FileText },
-        { label: "Settings", icon: Settings },
-      ]}
-    >
+    <DashboardShell roleLabel={roleLabel} fullName={fullName} navItems={navItems}>
       <div className="mb-6">
         <h1 className="font-display text-3xl font-bold">Operations overview</h1>
         <p className="mt-1 text-muted-foreground">Real-time pulse of your hospital.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Active doctors" value={48} delta="+4 this week" icon={Stethoscope} tone="primary" />
-        <StatCard label="Admitted patients" value={186} icon={Users} tone="accent" />
-        <StatCard label="Bed occupancy" value="72%" icon={Activity} tone="success" />
-        <StatCard label="Revenue (MTD)" value="$248k" delta="+12% MoM" icon={Wallet} tone="success" />
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <SectionCard title="Department activity">
-            <div className="space-y-4">
-              {[
-                ["Cardiology", 86, "primary"],
-                ["Emergency", 72, "destructive"],
-                ["Pediatrics", 58, "accent"],
-                ["Surgery", 64, "success"],
-                ["Radiology", 41, "primary"],
-              ].map(([name, pct, tone]) => (
-                <div key={name as string}>
-                  <div className="mb-1.5 flex items-center justify-between text-sm">
-                    <span className="font-medium">{name}</span>
-                    <span className="text-muted-foreground">{pct}% capacity</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className={`h-full rounded-full ${
-                        tone === "destructive" ? "bg-destructive" :
-                        tone === "accent" ? "bg-accent" :
-                        tone === "success" ? "bg-success" : "bg-primary"
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </SectionCard>
-        </div>
-        <SectionCard title="Pending approvals">
-          {[
-            ["New doctor onboarding", "Dr. Priya Shah · Neurology"],
-            ["Lab supplier renewal", "BioReagents Inc."],
-            ["Pharmacy restock", "23 items below threshold"],
-          ].map(([t, d]) => (
-            <div key={t} className="mb-3 rounded-lg border border-border p-3 last:mb-0">
-              <div className="text-sm font-medium">{t}</div>
-              <div className="text-xs text-muted-foreground">{d}</div>
-              <div className="mt-2 flex gap-2">
-                <button className="rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground">Approve</button>
-                <button className="rounded-md border border-border px-2.5 py-1 text-xs">Review</button>
-              </div>
-            </div>
-          ))}
-        </SectionCard>
+        <StatCard label="Active doctors" value={counts.doctors} icon={Stethoscope} tone="primary" />
+        <StatCard label="Registered patients" value={counts.patients} icon={Users} tone="accent" />
+        <StatCard label="Appointments today" value={counts.appointmentsToday} icon={CalendarCheck} tone="success" />
+        <StatCard label="Bed occupancy" value="—" icon={Activity} tone="warning" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <SectionCard title="Today's emergencies">
-          <ul className="divide-y divide-border">
-            {[
-              ["08:12", "Trauma · MVA", "Bay 3"],
-              ["09:47", "Cardiac arrest", "Bay 1"],
-              ["11:22", "Pediatric resp.", "Bay 5"],
-            ].map(([t, kind, bay]) => (
-              <li key={t} className="flex items-center justify-between py-2.5 text-sm">
-                <div className="flex items-center gap-3">
-                  <HeartPulse className="h-4 w-4 text-destructive" />
-                  <span>{kind}</span>
-                </div>
-                <div className="text-xs text-muted-foreground">{bay} · {t}</div>
-              </li>
-            ))}
-          </ul>
+        <SectionCard title="Quick links">
+          <div className="space-y-2">
+            <Link to="/appointments" className="block rounded-md border border-border p-3 text-sm hover:bg-secondary">📅 Manage appointments</Link>
+            <Link to="/patients" className="block rounded-md border border-border p-3 text-sm hover:bg-secondary">👥 Patient directory</Link>
+            <Link to="/medical-records" className="block rounded-md border border-border p-3 text-sm hover:bg-secondary">📋 Medical records</Link>
+            <Link to="/prescriptions" className="block rounded-md border border-border p-3 text-sm hover:bg-secondary">💊 Prescriptions</Link>
+          </div>
         </SectionCard>
-        <SectionCard title="Recent staff activity">
-          <ul className="divide-y divide-border">
-            {[
-              ["Dr. Lin", "Updated 3 patient charts", "5m ago"],
-              ["Nurse Khan", "Logged vitals · Ward B", "12m ago"],
-              ["Pharm. Eze", "Dispensed 8 prescriptions", "23m ago"],
-            ].map(([who, what, when]) => (
-              <li key={who} className="flex items-center justify-between py-2.5 text-sm">
-                <div>
-                  <div className="font-medium">{who}</div>
-                  <div className="text-xs text-muted-foreground">{what}</div>
-                </div>
-                <div className="text-xs text-muted-foreground">{when}</div>
-              </li>
-            ))}
+        <SectionCard title="System status">
+          <ul className="space-y-3 text-sm">
+            <li className="flex items-center justify-between"><span className="text-muted-foreground">Database</span><span className="text-success">● Operational</span></li>
+            <li className="flex items-center justify-between"><span className="text-muted-foreground">Auth</span><span className="text-success">● Operational</span></li>
+            <li className="flex items-center justify-between"><span className="text-muted-foreground">API</span><span className="text-success">● Operational</span></li>
           </ul>
         </SectionCard>
       </div>

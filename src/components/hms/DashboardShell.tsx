@@ -1,17 +1,24 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { HeartPulse, LogOut, Search, Bell } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
+export type NavItem = {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  to?: string;
+};
+
 interface Props {
   roleLabel: string;
   fullName: string;
-  navItems: { label: string; icon: React.ComponentType<{ className?: string }>; active?: boolean }[];
+  navItems: NavItem[];
   children: React.ReactNode;
 }
 
 export function DashboardShell({ roleLabel, fullName, navItems, children }: Props) {
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const signOut = async () => {
     await supabase.auth.signOut();
     toast.success("Signed out");
@@ -32,19 +39,23 @@ export function DashboardShell({ roleLabel, fullName, navItems, children }: Prop
           </div>
         </div>
         <nav className="flex-1 space-y-1 p-3">
-          {navItems.map(({ label, icon: Icon, active }) => (
-            <button
-              key={label}
-              className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm transition ${
-                active
-                  ? "bg-sidebar-accent text-white"
-                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white"
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
+          {navItems.map(({ label, icon: Icon, to }) => {
+            const active = to ? pathname === to || (to !== "/dashboard" && pathname.startsWith(to)) : false;
+            const className = `flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm transition ${
+              active
+                ? "bg-sidebar-accent text-white"
+                : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white"
+            }`;
+            return to ? (
+              <Link key={label} to={to} className={className}>
+                <Icon className="h-4 w-4" /> {label}
+              </Link>
+            ) : (
+              <button key={label} className={className}>
+                <Icon className="h-4 w-4" /> {label}
+              </button>
+            );
+          })}
         </nav>
         <div className="border-t border-sidebar-border p-3">
           <button
