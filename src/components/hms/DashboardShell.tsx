@@ -18,6 +18,7 @@ interface Props {
 
 export function DashboardShell({ roleLabel, fullName, navItems, children }: Props) {
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const signOut = async () => {
     await supabase.auth.signOut();
     toast.success("Signed out");
