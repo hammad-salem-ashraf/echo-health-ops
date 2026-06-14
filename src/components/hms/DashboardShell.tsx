@@ -1,12 +1,18 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { HeartPulse, LogOut, Search, Bell } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
+export type NavItem = {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  to?: string;
+};
+
 interface Props {
   roleLabel: string;
   fullName: string;
-  navItems: { label: string; icon: React.ComponentType<{ className?: string }>; active?: boolean }[];
+  navItems: NavItem[];
   children: React.ReactNode;
 }
 
