@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, CalendarCheck, Pill, FlaskConical, Wallet,
-  Settings, FileText, Stethoscope, Building2, ClipboardList,
+  Settings, FileText, MessageSquare, Building2, ClipboardList, BedDouble,
 } from "lucide-react";
 import type { NavItem } from "./DashboardShell";
 
@@ -21,15 +21,19 @@ export const ROLE_LABEL: Record<RoleKey, string> = {
 };
 
 export function navFor(role: RoleKey): NavItem[] {
+  const common: NavItem = { label: "Messages", icon: MessageSquare, to: "/messages" };
+  const settings: NavItem = { label: "Settings", icon: Settings, to: "/settings" };
+
   if (role === "patient") {
     return [
       { label: "Overview", icon: LayoutDashboard, to: "/dashboard" },
       { label: "My Appointments", icon: CalendarCheck, to: "/appointments" },
       { label: "Prescriptions", icon: Pill, to: "/prescriptions" },
       { label: "Medical Records", icon: FileText, to: "/medical-records" },
-      { label: "Lab Results", icon: FlaskConical },
-      { label: "Billing", icon: Wallet },
-      { label: "Settings", icon: Settings },
+      { label: "Lab Results", icon: FlaskConical, to: "/laboratory" },
+      { label: "Billing", icon: Wallet, to: "/billing" },
+      common,
+      settings,
     ];
   }
   if (role === "doctor") {
@@ -39,25 +43,73 @@ export function navFor(role: RoleKey): NavItem[] {
       { label: "Appointments", icon: CalendarCheck, to: "/appointments" },
       { label: "Medical Records", icon: FileText, to: "/medical-records" },
       { label: "Prescriptions", icon: Pill, to: "/prescriptions" },
-      { label: "Lab Requests", icon: FlaskConical },
-      { label: "Messages", icon: Stethoscope },
-      { label: "Settings", icon: Settings },
+      { label: "Lab Orders", icon: FlaskConical, to: "/laboratory" },
+      common,
+      settings,
     ];
   }
+  if (role === "pharmacist") {
+    return [
+      { label: "Overview", icon: LayoutDashboard, to: "/dashboard" },
+      { label: "Prescriptions", icon: Pill, to: "/prescriptions" },
+      { label: "Inventory", icon: Pill, to: "/pharmacy" },
+      common,
+      settings,
+    ];
+  }
+  if (role === "lab_tech") {
+    return [
+      { label: "Overview", icon: LayoutDashboard, to: "/dashboard" },
+      { label: "Lab Orders", icon: FlaskConical, to: "/laboratory" },
+      common,
+      settings,
+    ];
+  }
+  if (role === "accountant") {
+    return [
+      { label: "Overview", icon: LayoutDashboard, to: "/dashboard" },
+      { label: "Billing", icon: Wallet, to: "/billing" },
+      { label: "Patients", icon: Users, to: "/patients" },
+      common,
+      settings,
+    ];
+  }
+  if (role === "nurse") {
+    return [
+      { label: "Overview", icon: LayoutDashboard, to: "/dashboard" },
+      { label: "Appointments", icon: CalendarCheck, to: "/appointments" },
+      { label: "Patients", icon: Users, to: "/patients" },
+      { label: "Beds & Wards", icon: BedDouble, to: "/beds" },
+      { label: "Medical Records", icon: FileText, to: "/medical-records" },
+      common,
+      settings,
+    ];
+  }
+  if (role === "receptionist") {
+    return [
+      { label: "Overview", icon: LayoutDashboard, to: "/dashboard" },
+      { label: "Appointments", icon: CalendarCheck, to: "/appointments" },
+      { label: "Patients", icon: Users, to: "/patients" },
+      { label: "Billing", icon: Wallet, to: "/billing" },
+      { label: "Beds & Wards", icon: BedDouble, to: "/beds" },
+      common,
+      settings,
+    ];
+  }
+  // hospital_admin / super_admin
   return [
     { label: "Overview", icon: LayoutDashboard, to: "/dashboard" },
     { label: "Appointments", icon: CalendarCheck, to: "/appointments" },
     { label: "Patients", icon: Users, to: "/patients" },
     { label: "Medical Records", icon: FileText, to: "/medical-records" },
     { label: "Prescriptions", icon: Pill, to: "/prescriptions" },
-    { label: "Hospitals", icon: Building2 },
-    { label: "Staff", icon: Users },
-    { label: "Departments", icon: ClipboardList },
-    { label: "Pharmacy", icon: Pill },
-    { label: "Laboratory", icon: FlaskConical },
-    { label: "Billing", icon: Wallet },
-    { label: "Reports", icon: FileText },
-    { label: "Settings", icon: Settings },
+    { label: "Departments", icon: Building2, to: "/departments" },
+    { label: "Beds & Wards", icon: BedDouble, to: "/beds" },
+    { label: "Pharmacy", icon: ClipboardList, to: "/pharmacy" },
+    { label: "Laboratory", icon: FlaskConical, to: "/laboratory" },
+    { label: "Billing", icon: Wallet, to: "/billing" },
+    common,
+    settings,
   ];
 }
 
