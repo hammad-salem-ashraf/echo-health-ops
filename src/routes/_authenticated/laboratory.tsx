@@ -44,8 +44,9 @@ function LabPage() {
   useEffect(() => { if (!me.loading) load(); }, [me.loading]);
 
   const setStatus = async (id: string, status: string) => {
-    const patch: Record<string, unknown> = { status };
-    if (status === "completed") patch.completed_at = new Date().toISOString();
+    const patch = status === "completed"
+      ? { status, completed_at: new Date().toISOString() }
+      : { status };
     const { error } = await supabase.from("lab_orders").update(patch).eq("id", id);
     if (error) return toast.error(error.message);
     toast.success(`Marked ${status}`);
